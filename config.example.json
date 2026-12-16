@@ -1,0 +1,7 @@
+{
+  "onebotWsUrl": "ws://127.0.0.1:3001/",
+  "onebotToken": "",
+  "ownerQq": "",
+  "allowedGroupIds": [],
+  "groupRequireAt": true
+}
