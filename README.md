@@ -2,6 +2,9 @@
 
 [English](README.en.md)
 
+
+![架构图](bot-proof.png)
+
 通过 LLBot（OneBot v11）把 QQ 接到个人 AI 助手的自研桥接程序。
 
 ## 架构

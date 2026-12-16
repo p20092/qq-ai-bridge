@@ -2,6 +2,9 @@
 
 [中文](README.md)
 
+
+![Architecture](bot-proof.png)
+
 Personal AI assistant bridge for QQ via LLBot (OneBot v11).
 
 ## Architecture
