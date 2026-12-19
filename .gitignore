@@ -1,0 +1,15 @@
+# Secrets and runtime state — never commit
+config.json
+quote-cache.json
+sent-ledger.json
+bridge-status.json
+bridge.pid
+bridge.log
+bridge.log.1
+inbox/
+outbox/
+sent/
+failed/
+processed/
+attachments/
+*.tmp
