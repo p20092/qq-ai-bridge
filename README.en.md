@@ -24,6 +24,12 @@ tailscale-forward.mjs forwards local 127.0.0.1:3002 to that device.
 - Friend requests: never auto-approved; surfaced to inbox for owner confirmation,
   then approved/rejected via an outbox action
 - Voice replies: set voice_file in outbox; sent as a base64 record segment
+- Burst merge: messages from the same sender within 2s merge into one inbox entry (config mergeWindowMs, 0 disables)
+- Send ledger + body guard: timeouts (possibly delivered) are never auto-resent; empty/placeholder/flag-like bodies are rejected
+- Health check: node bridge.mjs health (exit 0/1/2); disconnect >10min alerts once, hourly repeats, recovery notice
+- Retention: 30 days for attachments/sent/failed/processed, 500MB attachment cap, log rotation at 10MB
+- Media downloads resume via HTTP Range with exponential backoff
+- Quote restore: inbound replies resolve the quoted original (local cache 30d/10k + OneBot get_msg fallback; misses marked unavailable); set reply_to_id in outbox to send a quoted reply
   (requires LLBot's @luckylillia-dev/plugin-ffmpeg for SILK conversion; slow)
 - Atomic inbox/outbox file queue, auto-reconnect, sent/ archive
 - Single-instance pidfile lock and message_id dedupe against duplicate replies
@@ -42,3 +48,18 @@ tailscale-forward.mjs forwards local 127.0.0.1:3002 to that device.
 - Friend request: {"action":"set_friend_add_request","flag":"<flag from inbox>","approve":true}
 
 Personal use only. Not a public service.
+
+## Known limitations
+- LLBot is an unofficial protocol client; QQ risk control may drop the
+  login and require a QR rescan. Running LLBot on an always-on home
+  device (spare phone/box) on a residential IP is far more stable than
+  a cloud host with rotating egress IPs.
+- Voice sending goes through SILK conversion and can time out; a timeout
+  does not mean undelivered, so the ledger marks it unknown and stops.
+- Quote restore depends on the local cache and get_msg; older messages
+  that neither covers are marked unavailable instead of guessed.
+
+## Security
+- config.json holds the OneBot token: keep it local, never commit or share.
+- Allowlists are enforced in code; non-owners get chat/Q&A only.
+- Friend requests are never auto-approved.
