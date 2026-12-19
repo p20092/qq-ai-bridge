@@ -15,7 +15,7 @@ const ALLOWED_PRIVATE = new Set((cfg.allowedPrivateIds || []).map(String));
 const ALLOWED_GROUPS = new Set((cfg.allowedGroupIds || []).map(String));
 const GROUP_REQUIRE_AT = cfg.groupRequireAt !== false;
 const TRIGGER_KEYWORDS = (cfg.triggerKeywords || ['muse']).map(k => String(k).toLowerCase()).filter(Boolean);
-const MERGE_WINDOW_MS = cfg.mergeWindowMs ?? 2000;
+const MERGE_WINDOW_MS = cfg.mergeWindowMs ?? 800;
 const MERGE_MAX_MS = cfg.mergeMaxMs ?? 10000;
 
 for (const d of ['inbox', 'outbox', 'sent', 'failed', 'attachments', 'attachments/.partial']) fs.mkdirSync(path.join(ROOT, d), { recursive: true });
@@ -337,15 +337,18 @@ export async function resolveQuote(msg, fetchMsg = (id) => sendAction('get_msg',
 
 // Build the outbound OneBot message, prepending a reply segment when the
 // outbox reply carries reply_to_id (QQ supports quoted replies).
-export function buildOutboundMessage(reply, voiceBase64 = null) {
+export function buildOutboundMessage(reply, voiceBase64 = null, imageBase64 = null) {
   const body = voiceBase64
     ? [{ type: 'record', data: { file: 'base64://' + voiceBase64 } }]
-    : [{ type: 'text', data: { text: reply.text || '' } }];
+    : imageBase64
+      ? [{ type: 'image', data: { file: 'base64://' + imageBase64 } },
+         ...(reply.text ? [{ type: 'text', data: { text: reply.text } }] : [])]
+      : [{ type: 'text', data: { text: reply.text || '' } }];
   if (reply.reply_to_id !== undefined && reply.reply_to_id !== null && reply.reply_to_id !== '') {
     return [{ type: 'reply', data: { id: String(reply.reply_to_id) } }, ...body];
   }
   // Keep the plain-string form for ordinary text replies (unchanged path).
-  return voiceBase64 ? body : (reply.text || '');
+  return (voiceBase64 || imageBase64) ? body : (reply.text || '');
 }
 
 
@@ -367,6 +370,36 @@ export function mergeMessages(base, next) {
   return merged;
 }
 
+
+// --- Typing indicator （正在输入） -------------------------------------------
+// Private chats only (QQ does not surface it in groups). On an accepted
+// private message, show "typing" and refresh until our reply is sent or
+// 90s pass. Best-effort: failures never affect message flow.
+const typingTimers = new Map();
+export function typingParams(userId, on) {
+  return { user_id: Number(userId), event_type: on ? 1 : 0 };
+}
+function setTyping(userId, on) {
+  sendAction('set_input_status', typingParams(userId, on), 5000).catch(() => {});
+}
+function startTyping(userId) {
+  if (!userId) return;
+  stopTyping(userId, false);
+  setTyping(userId, true);
+  const started = Date.now();
+  const timer = setInterval(() => {
+    if (Date.now() - started > 90000) { stopTyping(userId, true); return; }
+    setTyping(userId, true);
+  }, 8000);
+  typingTimers.set(String(userId), timer);
+}
+function stopTyping(userId, notify = true) {
+  const key = String(userId);
+  const timer = typingTimers.get(key);
+  if (timer) { clearInterval(timer); typingTimers.delete(key); }
+  if (notify && timer) setTyping(userId, false);
+}
+
 const pendingMerge = new Map();
 function mergeKey(msg) {
   return msg.message_type === 'group' ? `g:${msg.group_id}:${msg.user_id}` : `p:${msg.user_id}`;
@@ -382,6 +415,7 @@ function flushMerge(key) {
 }
 function flushAllMerges() { for (const key of [...pendingMerge.keys()]) flushMerge(key); }
 function queueForMerge(msg) {
+  if (msg.message_type !== 'group') startTyping(msg.user_id);
   if (!MERGE_WINDOW_MS) { // merging disabled: write immediately
     const name = `${Date.now()}-${msg.message_id}.json`;
     atomicWrite(path.join(ROOT, 'inbox', name), msg);
@@ -406,10 +440,20 @@ export function validateOutbound(reply) {
   if (reply.action === 'set_friend_add_request') return reply.flag ? null : 'missing flag';
   if (reply.message_type === 'group' && !reply.group_id) return 'missing group_id';
   if (reply.message_type !== 'group' && !reply.user_id) return 'missing user_id';
+  if (reply.voice_file && reply.image_file) return 'voice_file and image_file together';
   if (reply.voice_file) {
     try {
       if (fs.statSync(reply.voice_file).size === 0) return 'voice_file empty';
     } catch { return 'voice_file not found'; }
+    return null;
+  }
+  if (reply.image_file) {
+    try {
+      const size = fs.statSync(reply.image_file).size;
+      if (size === 0) return 'image_file empty';
+      if (size > 10 * 1024 * 1024) return 'image_file too large';
+    } catch { return 'image_file not found'; }
+    if (reply.text && /^--/.test(String(reply.text).trim())) return 'text looks like a CLI flag';
     return null;
   }
   const text = typeof reply.text === 'string' ? reply.text : '';
@@ -592,23 +636,25 @@ async function processOutbox() {
         ledgerSet(ledgerKey, { status: 'sent' });
       } else {
         const voiceBase64 = reply.voice_file ? fs.readFileSync(reply.voice_file).toString('base64') : null;
-        const msg = buildOutboundMessage(reply, voiceBase64);
+        const imageBase64 = reply.image_file ? fs.readFileSync(reply.image_file).toString('base64') : null;
+        const msg = buildOutboundMessage(reply, voiceBase64, imageBase64);
         const result = reply.message_type === 'group'
           ? await sendAction('send_group_msg', { group_id: Number(reply.group_id), message: msg })
           : await sendAction('send_private_msg', { user_id: Number(reply.user_id), message: msg });
         ledgerSet(ledgerKey, { status: 'sent', message_id: result?.message_id ?? null });
+        if (reply.message_type !== 'group') stopTyping(reply.user_id);
         status.last_send_at = new Date().toISOString();
         // Cache our own sent message so a quote of it resolves immediately.
         if (result?.message_id !== undefined) {
           cacheQuotedMessage({
             message_id: result.message_id,
-            text: reply.voice_file ? '[语音]' : (reply.text || ''),
+            text: reply.voice_file ? '[语音]' : reply.image_file ? ('[图片]' + (reply.text ? ' ' + reply.text : '')) : (reply.text || ''),
             sender_name: 'Muse',
             user_id: selfId,
             message_type: reply.message_type,
             group_id: reply.group_id || null,
             time: Math.floor(Date.now() / 1000),
-            attachments: reply.voice_file ? [{ type: 'record', name: '', local_path: reply.voice_file }] : [],
+            attachments: reply.voice_file ? [{ type: 'record', name: '', local_path: reply.voice_file }] : reply.image_file ? [{ type: 'image', name: '', local_path: reply.image_file }] : [],
           });
         }
       }

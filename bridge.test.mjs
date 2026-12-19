@@ -22,7 +22,7 @@ test('at_me detection', () => {
   assert.equal(m.at_me, true);
 });
 
-const { extractReplyId, cacheQuotedMessage, resolveQuote, buildOutboundMessage } = await import('./bridge.mjs');
+const { extractReplyId, cacheQuotedMessage, resolveQuote, buildOutboundMessage, typingParams } = await import('./bridge.mjs');
 
 test('reply id from CQ code and segment', () => {
   assert.equal(extractReplyId({}, '[CQ:reply,id=-123]这个呢'), '-123');
@@ -124,4 +124,26 @@ test('download resumes with Range after a cut', async () => {
   assert.equal(size, 10);
   assert.equal(fs.readFileSync(dest,'utf8'), '0123456789');
   fs.unlinkSync(dest);
+});
+
+test('image outbound builds image segment with optional caption', () => {
+  assert.deepEqual(buildOutboundMessage({ image_file: '/tmp/x.png' }, null, 'QUJD'),
+    [{ type: 'image', data: { file: 'base64://QUJD' } }]);
+  assert.deepEqual(buildOutboundMessage({ image_file: '/tmp/x.png', text: '看' }, null, 'QUJD'),
+    [{ type: 'image', data: { file: 'base64://QUJD' } }, { type: 'text', data: { text: '看' } }]);
+  assert.equal(buildOutboundMessage({ image_file: '/tmp/x.png', reply_to_id: 9 }, null, 'QUJD')[0].type, 'reply');
+});
+
+test('image outbound validation', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'img-'));
+  const img = path.join(dir, 'x.png'); fs.writeFileSync(img, 'png');
+  assert.equal(validateOutbound({ user_id: 1, image_file: img }), null);
+  assert.equal(validateOutbound({ user_id: 1, image_file: img, text: '配文' }), null);
+  assert.match(validateOutbound({ user_id: 1, image_file: path.join(dir, 'no.png') }), /not found/);
+  assert.match(validateOutbound({ user_id: 1, image_file: img, voice_file: img }), /together/);
+});
+
+test('typing params', () => {
+  assert.deepEqual(typingParams('123', true), { user_id: 123, event_type: 1 });
+  assert.deepEqual(typingParams(123, false), { user_id: 123, event_type: 0 });
 });

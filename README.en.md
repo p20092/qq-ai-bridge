@@ -23,7 +23,8 @@ tailscale-forward.mjs forwards local 127.0.0.1:3002 to that device.
 - Attachment downloads (image/record/file/video) into attachments/, with retries
 - Friend requests: never auto-approved; surfaced to inbox for owner confirmation,
   then approved/rejected via an outbox action
-- Voice replies: set voice_file in outbox; sent as a base64 record segment
+- Voice/image replies: set voice_file or image_file in outbox (image may carry a text caption); sent as base64 segments
+- Typing indicator: private chats show "typing" on receipt, cleared when the reply is sent
 - Burst merge: messages from the same sender within 2s merge into one inbox entry (config mergeWindowMs, 0 disables)
 - Send ledger + body guard: timeouts (possibly delivered) are never auto-resent; empty/placeholder/flag-like bodies are rejected
 - Health check: node bridge.mjs health (exit 0/1/2); disconnect >10min alerts once, hourly repeats, recovery notice

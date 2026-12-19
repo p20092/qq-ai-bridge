@@ -30,8 +30,9 @@ LLBot 可以和桥跑在同一台机器上（默认 ws://127.0.0.1:3001），
 - 群里非机主成员只能聊天答疑，不能执行任务，也接触不到私人数据
 - 附件下载：图片/语音/文件/视频自动下载到 attachments/，HTTP Range 断点续传 + 指数退避重试
 - 好友申请：不自动通过，写入 inbox 等机主确认，再用 outbox 动作通过/拒绝
-- 语音回复：outbox 里写 voice_file，桥以 base64 record 段发出
+- 语音/图片回复：outbox 里写 voice_file 或 image_file（图片可带 text 配文），桥以 base64 段发出
   （需要 LLBot 装 @luckylillia-dev/plugin-ffmpeg 做 SILK 转换，发送较慢）
+- 输入状态：收到私聊立即显示「对方正在输入」，回复发出自动熄灭（群聊 QQ 不显示）
 - 引用还原：入站引用自动还原被引原文（本地缓存 30 天/1 万条 + OneBot get_msg 兜底，查不到标记 unavailable 不瞎猜）；outbox 写 reply_to_id 可带引用回复
 - 连发合并：同一人 2 秒内连发的消息合并成一条 inbox（config mergeWindowMs 可调，0 关闭），只回一轮
 - 发送防重复 + 正文守卫：发送账本记录每条 outbox 的结果，超时（可能已送达）绝不自动重发；空正文、占位符、以 -- 开头的正文拒绝发送
