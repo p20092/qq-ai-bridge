@@ -9,7 +9,7 @@
 ## 在 Muse 里快速部署
 把这句话发给你的 Muse：
 ```
-帮我用 qq-ai-bridge 把 QQ 接入你：<本仓库地址>
+帮我用 qq-ai-bridge 把 QQ 接入你：https://github.com/p20092/qq-ai-bridge
 ```
 它会按仓库根目录的 AGENTS.md 自己完成部署，你只需要在扫码登录
 和填机主 QQ 号两步配合。
@@ -48,8 +48,8 @@ LLBot 可以和桥跑在同一台机器上（默认 ws://127.0.0.1:3001），
 4. 测试：node --test bridge.test.mjs tailscale-forward.test.mjs
 
 ## outbox 格式
-- 文字私聊：{"message_type":"private","user_id":"<QQ>","text":"..."}
-- 文字群聊：{"message_type":"group","group_id":"<群号>","text":"..."}
+- 文字私聊：{"message_type":"private","user_id":"123456","text":"..."}
+- 文字群聊：{"message_type":"group","group_id":"123456789","text":"..."}
 - 语音：把 text 换成 "voice_file":"/path/to/voice.mp3"
 - 好友申请处理：{"action":"set_friend_add_request","flag":"<inbox里的flag>","approve":true}
 - 带引用回复：outbox 里加 "reply_to_id":<被引消息id>
