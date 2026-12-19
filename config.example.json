@@ -3,5 +3,9 @@
   "onebotToken": "",
   "ownerQq": "",
   "allowedGroupIds": [],
-  "groupRequireAt": true
+  "groupRequireAt": true,
+  "allowedPrivateIds": [],
+  "triggerKeywords": [
+    "muse"
+  ]
 }
